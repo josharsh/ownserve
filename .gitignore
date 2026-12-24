@@ -1,0 +1,8 @@
+# build output
+/ownserve
+/ownserve-linux-*
+*.tmp
+
+# local notes
+.claude/
+.DS_Store
