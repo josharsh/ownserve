@@ -11,14 +11,21 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            go: "1.21" # the oldest supported release
+          - os: ubuntu-latest
+            go: stable
+          - os: macos-latest
+            go: stable # binaries from Go 1.21 do not start on current macOS
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: ${{ matrix.go }}
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Vet

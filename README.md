@@ -32,7 +32,8 @@ Deploying api to macbook
 
 ## Install
 
-You need Go 1.21 or newer.
+You need Go 1.21 or newer. On a recent macOS use a current Go release: programs built
+with Go 1.21 may not start there.
 
 ```sh
 git clone https://github.com/josharsh/ownserve
