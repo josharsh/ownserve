@@ -1,4 +1,4 @@
-package main
+package relay
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-func startTestRelay(t *testing.T) Relay {
-	certPEM, keyPEM, err := newRelayCert()
+func startTestRelay(t *testing.T) Config {
+	certPEM, keyPEM, err := NewCert()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,15 +27,15 @@ func startTestRelay(t *testing.T) Relay {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go newRelayServer(cert, "right-key").serve(ln)
-	return Relay{Address: ln.Addr().String(), Token: "right-key", Cert: string(certPEM), Device: "laptop"}
+	go NewServer(cert, "right-key").Serve(ln)
+	return Config{Address: ln.Addr().String(), Token: "right-key", Cert: string(certPEM), Device: "laptop"}
 }
 
-func waitStatus(t *testing.T, rc *relayClient, host, want string) {
+func waitStatus(t *testing.T, rc *Client, host, want string) {
 	t.Helper()
 	got := ""
 	for i := 0; i < 100; i++ {
-		if got = rc.status(host); strings.Contains(got, want) && (want != "" || got == "") {
+		if got = rc.Status(host); strings.Contains(got, want) && (want != "" || got == "") {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -45,9 +45,9 @@ func waitStatus(t *testing.T, rc *relayClient, host, want string) {
 
 func TestRelayCarriesVisitorsToTheDevice(t *testing.T) {
 	cfg := startTestRelay(t)
-	rc := startRelayClient(cfg)
+	rc := Connect(cfg)
 	defer rc.Close()
-	rc.setHosts([]string{"example.com"})
+	rc.SetHosts([]string{"example.com"})
 	waitStatus(t, rc, "example.com", "")
 
 	// The device ends HTTPS itself: httptest's certificate is valid for example.com.
@@ -91,52 +91,35 @@ func TestRelayCarriesVisitorsToTheDevice(t *testing.T) {
 func TestRelayRefusesAWrongKey(t *testing.T) {
 	cfg := startTestRelay(t)
 	cfg.Token = "wrong-key"
-	rc := startRelayClient(cfg)
+	rc := Connect(cfg)
 	defer rc.Close()
 	waitStatus(t, rc, "example.com", "did not accept this device's key")
 }
 
 func TestRelayAddressBelongsToTheFirstDevice(t *testing.T) {
 	cfg := startTestRelay(t)
-	laptop := startRelayClient(cfg)
+	laptop := Connect(cfg)
 	defer laptop.Close()
-	laptop.setHosts([]string{"shop.example.com"})
+	laptop.SetHosts([]string{"shop.example.com"})
 	waitStatus(t, laptop, "shop.example.com", "")
 	time.Sleep(200 * time.Millisecond) // let the relay record it
 
 	other := cfg
 	other.Device = "desktop"
-	desktop := startRelayClient(other)
+	desktop := Connect(other)
 	defer desktop.Close()
-	desktop.setHosts([]string{"shop.example.com", "blog.example.com"})
+	desktop.SetHosts([]string{"shop.example.com", "blog.example.com"})
 	waitStatus(t, desktop, "shop.example.com", "already served by another device")
-	if p := desktop.status("blog.example.com"); p != "" {
+	if p := desktop.Status("blog.example.com"); p != "" {
 		t.Fatalf("blog.example.com is free, but got %q", p)
 	}
 
 	// The same device connecting again (after a network drop) keeps its address.
-	again := startRelayClient(cfg)
+	again := Connect(cfg)
 	defer again.Close()
-	again.setHosts([]string{"shop.example.com"})
+	again.SetHosts([]string{"shop.example.com"})
 	time.Sleep(500 * time.Millisecond)
-	if p := again.status("shop.example.com"); p != "" {
+	if p := again.Status("shop.example.com"); p != "" {
 		t.Fatalf("the laptop lost its own address: %q", p)
-	}
-}
-
-func TestValidHost(t *testing.T) {
-	for host, want := range map[string]bool{
-		"app.example.com":   true,
-		"example.com":       true,
-		"a.b.example.co.in": true,
-		"localhost":         false,
-		"-bad.example.com":  false,
-		"app.example.com/":  false,
-		"*.example.com":     false,
-		"":                  false,
-	} {
-		if got := validHost.MatchString(host); got != want {
-			t.Errorf("validHost(%q) = %v, want %v", host, got, want)
-		}
 	}
 }

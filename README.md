@@ -138,6 +138,20 @@ go test ./...
 ./build.sh
 ```
 
+```
+cmd/ownserve/          entry point
+internal/
+  cli/                 the commands
+  daemon/              app state, deploys, routing; the long-running process
+  detect/              works out how to build and run a project
+  runner/              upload, static file server, process supervisor
+  tunnel/              public URLs through cloudflared, Tailscale and ngrok
+  relay/               your own server: protocol, server side, device side
+  cloudflare/          your own domain through a Cloudflare tunnel
+  dns/                 lookups over HTTPS
+  paths/               where state lives on disk
+```
+
 The design and the rules the code follows are summarised in [CLAUDE.md](CLAUDE.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
 [SECURITY.md](SECURITY.md) to report a vulnerability.

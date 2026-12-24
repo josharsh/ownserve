@@ -1,4 +1,5 @@
-package main
+// Package detect works out how to install, build and run a project from its files.
+package detect
 
 import (
 	"encoding/json"
@@ -6,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/josharsh/ownserve/internal/paths"
 )
 
 // Plan is how ownserve builds and runs one project.
@@ -21,11 +24,6 @@ type Plan struct {
 
 var nextExport = regexp.MustCompile(`output\s*:\s*['"]export['"]`)
 
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
 func packageManager(dir string) string {
 	for _, c := range [][2]string{
 		{"pnpm-lock.yaml", "pnpm"},
@@ -33,7 +31,7 @@ func packageManager(dir string) string {
 		{"bun.lockb", "bun"},
 		{"bun.lock", "bun"},
 	} {
-		if exists(filepath.Join(dir, c[0])) {
+		if paths.Exists(filepath.Join(dir, c[0])) {
 			return c[1]
 		}
 	}
@@ -50,7 +48,7 @@ func nextStaticExport(dir string) bool {
 }
 
 func Detect(dir string) (Plan, error) {
-	hasIndex := exists(filepath.Join(dir, "index.html"))
+	hasIndex := paths.Exists(filepath.Join(dir, "index.html"))
 	raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if err != nil {
 		if hasIndex {

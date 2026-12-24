@@ -1,11 +1,13 @@
-package main
+// Package tunnel gives an app a public URL through a tunnel program: cloudflared,
+// Tailscale Funnel or ngrok. Each runs as a supervised child process and its URL is
+// read from its output.
+package tunnel
 
 import (
 	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +16,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/josharsh/ownserve/internal/cloudflare"
+	"github.com/josharsh/ownserve/internal/dns"
 )
 
 // Public is how an app is reached from the internet.
@@ -25,7 +30,7 @@ type Public struct {
 
 // Public URLs come from a tunnel program, chosen with --via.
 // Each runs as a supervised child process; the URL is read from its output.
-var tunnelInstall = map[string]string{
+var Install = map[string]string{
 	"relay":      "", // built in: the user's own server, see relay.go
 	"domain":     "cloudflared is not installed — run: brew install cloudflared",
 	"cloudflare": "cloudflared is not installed — run: brew install cloudflared",
@@ -33,12 +38,12 @@ var tunnelInstall = map[string]string{
 	"ngrok":      "ngrok is not installed — run: brew install ngrok, then ngrok config add-authtoken <token>",
 }
 
-func tunnelCommand(pub Public, port int) *exec.Cmd {
+func Command(pub Public, port int) *exec.Cmd {
 	target := fmt.Sprintf("http://127.0.0.1:%d", port)
 	switch pub.Via {
 	case "domain":
-		c, _ := loadConnection()
-		return namedTunnel("run", "--credentials-file", credentialsFile(), "--url", target, c.TunnelID)
+		c, _ := cloudflare.LoadConnection()
+		return cloudflare.NamedTunnel("run", "--credentials-file", cloudflare.CredentialsFile(), "--url", target, c.TunnelID)
 	case "tailscale":
 		return exec.Command("tailscale", "funnel", fmt.Sprintf("--https=%d", pub.FunnelPort), target)
 	case "ngrok":
@@ -106,9 +111,9 @@ func parseTunnelLine(via, line string) (publicURL, problem string) {
 // The only ports Tailscale lets Funnel use, so at most three apps per device.
 var funnelPorts = []int{443, 8443, 10000}
 
-// freeFunnelPort skips ports other ownserve apps hold and ports the user has already
+// FreeFunnelPort skips ports other ownserve apps hold and ports the user has already
 // configured with `tailscale serve` or `tailscale funnel`.
-func freeFunnelPort(taken map[int]bool) (int, error) {
+func FreeFunnelPort(taken map[int]bool) (int, error) {
 	type ports struct{ TCP map[int]json.RawMessage }
 	var cfg struct {
 		ports
@@ -130,7 +135,7 @@ func freeFunnelPort(taken map[int]bool) (int, error) {
 	return 0, fmt.Errorf("Tailscale allows three public apps per device (ports 443, 8443, 10000) and all are in use — remove one or use another --via")
 }
 
-type tunnel struct {
+type Tunnel struct {
 	via     string
 	mu      sync.Mutex
 	url     string // empty until the URL actually resolves for visitors
@@ -139,14 +144,14 @@ type tunnel struct {
 	stopped bool
 }
 
-func startTunnel(pub Public, port int, logw io.Writer) *tunnel {
+func Start(pub Public, port int, logw io.Writer) *Tunnel {
 	via := pub.Via
-	t := &tunnel{via: via}
+	t := &Tunnel{via: via}
 	go func() {
 		delay := 5 * time.Second
 		for {
 			started := time.Now()
-			cmd := tunnelCommand(pub, port)
+			cmd := Command(pub, port)
 			// One pipe for both streams: each program picks a different one.
 			out, w, err := os.Pipe()
 			if err == nil {
@@ -216,13 +221,13 @@ func startTunnel(pub Public, port int, logw io.Writer) *tunnel {
 // publish exposes the URL once its DNS record exists: a visitor who tries earlier gets
 // a "not found" answer that their resolver then caches. Cloudflare quick tunnels
 // sometimes never get a record; those are dropped so the loop requests a new one.
-func (t *tunnel) publish(u string, cmd *exec.Cmd, logw io.Writer) {
+func (t *Tunnel) publish(u string, cmd *exec.Cmd, logw io.Writer) {
 	parsed, err := url.Parse(u)
 	if err != nil {
 		return
 	}
 	deadline := time.Now().Add(5 * time.Minute)
-	for publicIP(parsed.Hostname()) == "" {
+	for dns.PublicIP(parsed.Hostname()) == "" {
 		t.mu.Lock()
 		current := t.cmd == cmd && !t.stopped
 		t.mu.Unlock()
@@ -243,15 +248,13 @@ func (t *tunnel) publish(u string, cmd *exec.Cmd, logw io.Writer) {
 	t.mu.Unlock()
 }
 
-var dohClient = &http.Client{Timeout: 4 * time.Second}
-
-func (t *tunnel) status() (publicURL, problem string) {
+func (t *Tunnel) Status() (publicURL, problem string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.url, t.problem
 }
 
-func (t *tunnel) stop() {
+func (t *Tunnel) Stop() {
 	t.mu.Lock()
 	t.stopped = true
 	cmd := t.cmd

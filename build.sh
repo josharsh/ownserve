@@ -11,6 +11,6 @@ arm64 | aarch64) arch=arm64 ;;
 *) arch=$(go env GOARCH) ;;
 esac
 
-GOARCH=$arch go build -o ownserve.tmp . && mv ownserve.tmp ownserve
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ownserve-linux-amd64 .
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o ownserve-linux-arm64 .
+GOARCH=$arch go build -o ownserve.tmp ./cmd/ownserve && mv ownserve.tmp ownserve
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ownserve-linux-amd64 ./cmd/ownserve
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o ownserve-linux-arm64 ./cmd/ownserve
