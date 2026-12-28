@@ -5,6 +5,10 @@ Deploy to hardware you already own.
 One command builds your project and runs it on your own machine, with a public HTTPS URL.
 No hosting account, no containers and no config file.
 
+[![ownserve demo: a terminal showing a deploy going live](video/poster.jpg)](video/ownserve-demo.mp4)
+
+▶ [Watch the 46-second demo](video/ownserve-demo.mp4) (with sound)
+
 ```
 $ cd api
 $ ownserve deploy --domain api.example.com
