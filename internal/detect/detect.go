@@ -93,6 +93,16 @@ func Detect(dir string) (Plan, error) {
 	case has("astro"):
 		p.Framework = "astro"
 		p.StaticDirs = []string{"dist"}
+	case has("@sveltejs/kit"):
+		p.Framework = "sveltekit"
+		switch {
+		case has("@sveltejs/adapter-node"):
+			p.Start = "node build"
+		case has("@sveltejs/adapter-static"):
+			p.StaticDirs = []string{"build"}
+		default:
+			return Plan{}, fmt.Errorf("sveltekit needs @sveltejs/adapter-node or @sveltejs/adapter-static so ownserve knows how to run it")
+		}
 	case has("vite"):
 		p.Framework = "vite"
 		p.StaticDirs = []string{"dist", "build"}
