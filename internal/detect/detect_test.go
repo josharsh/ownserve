@@ -80,6 +80,22 @@ func TestDetect(t *testing.T) {
 			files: map[string]string{"index.html": "<h1>hi</h1>", "style.css": "h1{color:red}"},
 			want:  Plan{Framework: "static", StaticDirs: []string{"."}},
 		},
+		{
+			name: "sveltekit with the node adapter runs the built server",
+			files: map[string]string{
+				"package.json":      `{"scripts":{"dev":"vite dev","build":"vite build","preview":"vite preview"},"devDependencies":{"@sveltejs/adapter-node":"5.2.0","@sveltejs/kit":"2.0.0","svelte":"5.0.0","vite":"6.0.3"}}`,
+				"package-lock.json": `{}`,
+			},
+			want: Plan{Framework: "sveltekit", Install: "npm install", Build: "npm run build", Start: "node build"},
+		},
+		{
+			name: "sveltekit with the static adapter serves the build output",
+			files: map[string]string{
+				"package.json":      `{"scripts":{"dev":"vite dev","build":"vite build","preview":"vite preview"},"devDependencies":{"@sveltejs/adapter-static":"3.0.0","@sveltejs/kit":"2.0.0","svelte":"5.0.0","vite":"6.0.3"}}`,
+				"package-lock.json": `{}`,
+			},
+			want: Plan{Framework: "sveltekit", Install: "npm install", Build: "npm run build", StaticDirs: []string{"build"}},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -100,6 +116,7 @@ func TestDetectRejectsWhatItCannotRun(t *testing.T) {
 		"package.json with no scripts":    {"package.json": `{"name":"lib","dependencies":{"lodash":"4.17.21"}}`},
 		"package.json that is not json":   {"package.json": `{"scripts": {`},
 		"dev script only, nothing to run": {"package.json": `{"scripts":{"dev":"nodemon index.js"}}`},
+		"sveltekit, no supported adapter": {"package.json": `{"scripts":{"build":"vite build"},"devDependencies":{"@sveltejs/adapter-auto":"3.0.0","@sveltejs/kit":"2.0.0","vite":"6.0.3"}}`},
 	}
 	for name, files := range cases {
 		t.Run(name, func(t *testing.T) {
